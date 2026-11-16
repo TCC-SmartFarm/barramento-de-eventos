@@ -43,19 +43,17 @@ func main() {
 	}
 
 	// Declarar a FILA e fazer o BIND com a EXCHANGE usando uma ROUTING KEY (filtro)
-	_, err = ch.QueueDeclare("fila_influx", true, false, false, false, nil)
-	if err != nil {
-		log.Printf("Erro ao declarar fila %s: %s", "fila_influx", err)
-	}
-	err = ch.QueueBind(
-		"fila_influx",           // nome da fila
-		"device.#",              // routing key
-		"telemetria_exchange",   // exchange
-		false,
-		nil,
-	)
-	if err != nil {
-		log.Fatal("Erro no bind:", err)
+	// fila_influx -> influx-connector | fila_cache -> cache-service
+	// Ambas duráveis: se o consumidor reiniciar, as leituras ficam esperando na fila
+	// (antes o cache-service usava fila temporária e perdia tudo nesse intervalo,
+	// deixando o Redis com buracos que o Influx não tinha).
+	for _, fila := range []string{"fila_influx", "fila_cache"} {
+		if _, err = ch.QueueDeclare(fila, true, false, false, false, nil); err != nil {
+			log.Fatalf("Erro ao declarar fila %s: %s", fila, err)
+		}
+		if err = ch.QueueBind(fila, "device.#", "telemetria_exchange", false, nil); err != nil {
+			log.Fatalf("Erro no bind da fila %s: %s", fila, err)
+		}
 	}
 
 
